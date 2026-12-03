@@ -3,15 +3,20 @@ name: OrangeFox Recovery Build
 on:
   workflow_dispatch:
     inputs:
-      FOX_BRANCH:
-        description: "OrangeFox Branch (11.0 or 12.1)"
+      MANIFEST_URL:
+        description: "Manifest URL"
         required: true
-        default: "11.0"
+        default: "https://gitlab.com/OrangeFox/Manifest.git"
+
+      MANIFEST_BRANCH:
+        description: "Manifest Branch"
+        required: true
+        default: "fox_11.0"
 
       DEVICE_TREE_URL:
         description: "Device Tree URL"
         required: true
-        default: "https://github.com/AradhayPlayChannel/twrp_tenma_v2_6761"
+        default: "https://github.com/AradhayPlayChannel/Testrecovery-"
 
       DEVICE_TREE_BRANCH:
         description: "Device Tree Branch"
@@ -51,7 +56,8 @@ jobs:
       - name: Display Run Parameters
         run: |
           echo "::group::Build Parameters"
-          echo "OrangeFox Branch: ${{ github.event.inputs.FOX_BRANCH }}"
+          echo "Manifest URL: ${{ github.event.inputs.MANIFEST_URL }}"
+          echo "Manifest Branch: ${{ github.event.inputs.MANIFEST_BRANCH }}"
           echo "Device Tree URL: ${{ github.event.inputs.DEVICE_TREE_URL }}"
           echo "Device Tree Branch: ${{ github.event.inputs.DEVICE_TREE_BRANCH }}"
           echo "Device Path: ${{ github.event.inputs.DEVICE_PATH }}"
@@ -127,22 +133,26 @@ jobs:
           chmod +x "$HOME/bin/repo"
           sudo ln -sf "$HOME/bin/repo" /usr/local/bin/repo
 
-      - name: Sync OrangeFox Source
+      - name: Initialize Repo
         id: workspace
         run: |
+          mkdir -p workspace
+          cd workspace
+
           git config --global user.name "AradhayPlayChannel"
           git config --global user.email "dimondada1912@gmail.com"
 
-          mkdir -p workspace ofox_sync
-          WORKSPACE_DIR="$(pwd)/workspace"
+          repo init --depth=1 \
+            -u "${{ github.event.inputs.MANIFEST_URL }}" \
+            -b "${{ github.event.inputs.MANIFEST_BRANCH }}"
 
-          git clone https://gitlab.com/OrangeFox/sync.git ofox_sync
-          cd ofox_sync
-          ./orangefox_sync.sh \
-            --branch "${{ github.event.inputs.FOX_BRANCH }}" \
-            --path "$WORKSPACE_DIR"
+          echo "workspace=$(pwd)" >> "$GITHUB_OUTPUT"
 
-          echo "workspace=$WORKSPACE_DIR" >> "$GITHUB_OUTPUT"
+      - name: Repo Sync
+        working-directory: workspace
+        run: |
+          repo sync -c -j"$(nproc --all)" --force-sync --no-clone-bundle --no-tags
+          test -f build/envsetup.sh
 
       - name: Clone Device Tree
         working-directory: ${{ steps.workspace.outputs.workspace }}
@@ -183,7 +193,7 @@ jobs:
           name: "OrangeFox Recovery for TECNO KG5 (Run ${{ github.run_id }})"
           body: |
             Device: TECNO KG5
-            OrangeFox Branch: ${{ github.event.inputs.FOX_BRANCH }}
+            Manifest: ${{ github.event.inputs.MANIFEST_BRANCH }}
             Build Target: ${{ github.event.inputs.BUILD_TARGET }}.img
           files: |
             workspace/out/target/product/${{ github.event.inputs.DEVICE_NAME }}/*.img

@@ -11,7 +11,7 @@ on:
       DEVICE_TREE_URL:
         description: "Device Tree URL"
         required: true
-        default: "https://github.com/AradhayPlayChannel/twrp_tenma_v2_6761/"
+        default: "https://github.com/AradhayPlayChannel/twrp_tenma_v2_6761"
 
       DEVICE_TREE_BRANCH:
         description: "Device Tree Branch"
@@ -112,12 +112,6 @@ jobs:
             rsync \
             tree
 
-      - name: Install OpenJDK 8
-        uses: actions/setup-java@v4
-        with:
-          distribution: zulu
-          java-version: "8"
-
       - name: Install Repo Tool
         run: |
           mkdir -p "$HOME/bin"
@@ -163,6 +157,7 @@ jobs:
       - name: Build OrangeFox
         working-directory: ${{ steps.workspace.outputs.workspace }}
         run: |
+          set +e
           source build/envsetup.sh
 
           export ALLOW_MISSING_DEPENDENCIES=true
@@ -170,6 +165,7 @@ jobs:
           export OF_USE_MAGISKBOOT=1
           export OF_USE_MAGISKBOOT_FOR_ALL_PATCHES=1
 
+          # Strip optional tools to fit in 32 MB boot partition
           export FOX_ENABLE_APP_MANAGER=0
           export FOX_DELETE_AROMAFM=1
           export FOX_USE_BASH_SHELL=0
@@ -183,6 +179,7 @@ jobs:
           export FOX_USE_GREP_BINARY=0
 
           lunch "${{ github.event.inputs.MAKEFILE_NAME }}-eng"
+          set -e
           mka "${{ github.event.inputs.BUILD_TARGET }}image"
 
           echo "Build Finished Successfully"

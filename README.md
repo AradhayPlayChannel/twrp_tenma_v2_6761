@@ -1,3 +1,4 @@
+REWRITTEN FROM SCRATCH WITH FULL WORKING FUNCTIONS!!!
 |Basic               |Spec Sheet|
 |--                  |--                                                            |
 |CPU                 |Quad-core (4x1.8 GHz Cortex-A53)      |

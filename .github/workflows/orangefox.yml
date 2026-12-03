@@ -1,0 +1,192 @@
+name: OrangeFox Recovery Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      FOX_BRANCH:
+        description: "OrangeFox Branch (11.0 or 12.1)"
+        required: true
+        default: "11.0"
+
+      DEVICE_TREE_URL:
+        description: "Device Tree URL"
+        required: true
+        default: "https://github.com/AradhayPlayChannel/twrp_tenma_v2_6761"
+
+      DEVICE_TREE_BRANCH:
+        description: "Device Tree Branch"
+        required: true
+        default: "main"
+
+      DEVICE_PATH:
+        description: "Device Path"
+        required: true
+        default: "device/tecno/kg5"
+
+      DEVICE_NAME:
+        description: "Device Name"
+        required: true
+        default: "kg5"
+
+      MAKEFILE_NAME:
+        description: "Lunch Target"
+        required: true
+        default: "twrp_kg5"
+
+      BUILD_TARGET:
+        description: "Build Target"
+        required: true
+        default: "boot"
+
+jobs:
+  build:
+    if: github.event.repository.owner.id == github.event.sender.id
+
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Display Run Parameters
+        run: |
+          echo "::group::Build Parameters"
+          echo "OrangeFox Branch: ${{ github.event.inputs.FOX_BRANCH }}"
+          echo "Device Tree URL: ${{ github.event.inputs.DEVICE_TREE_URL }}"
+          echo "Device Tree Branch: ${{ github.event.inputs.DEVICE_TREE_BRANCH }}"
+          echo "Device Path: ${{ github.event.inputs.DEVICE_PATH }}"
+          echo "Device Name: ${{ github.event.inputs.DEVICE_NAME }}"
+          echo "Makefile Name: ${{ github.event.inputs.MAKEFILE_NAME }}"
+          echo "Build Target: ${{ github.event.inputs.BUILD_TARGET }}"
+          echo "::endgroup::"
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Cleanup Runner
+        uses: rokibhasansagar/slimhub_actions@main
+
+      - name: Prepare Environment
+        run: |
+          sudo sed -i \
+            's|http://us-west-2.ec2.archive.ubuntu.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' \
+            /etc/apt/sources.list.d/ubuntu.sources
+
+          sudo apt-get update -o Acquire::Retries=3
+
+          sudo apt-get install -y \
+            -o Acquire::Retries=3 \
+            gperf \
+            gcc-multilib \
+            g++-multilib \
+            libc6-dev \
+            lib32z1-dev \
+            lib32readline-dev \
+            libncurses-dev \
+            x11proto-core-dev \
+            libx11-dev \
+            libgl1-mesa-dev \
+            libxml2-utils \
+            xsltproc \
+            bc \
+            ccache \
+            liblz4-tool \
+            libxml2 \
+            lzop \
+            pngcrush \
+            schedtool \
+            squashfs-tools \
+            imagemagick \
+            libbz2-dev \
+            lzma \
+            ncftp \
+            qemu-user-static \
+            python3 \
+            python-is-python3 \
+            unzip \
+            zip \
+            git \
+            curl \
+            flex \
+            bison \
+            rsync \
+            tree
+
+      - name: Install OpenJDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "8"
+
+      - name: Install Repo Tool
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -fsSL \
+            https://storage.googleapis.com/git-repo-downloads/repo \
+            -o "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          sudo ln -sf "$HOME/bin/repo" /usr/local/bin/repo
+
+      - name: Sync OrangeFox Source
+        id: workspace
+        run: |
+          git config --global user.name "AradhayPlayChannel"
+          git config --global user.email "dimondada1912@gmail.com"
+
+          mkdir -p workspace ofox_sync
+          WORKSPACE_DIR="$(pwd)/workspace"
+
+          git clone https://gitlab.com/OrangeFox/sync.git ofox_sync
+          cd ofox_sync
+          ./orangefox_sync.sh \
+            --branch "${{ github.event.inputs.FOX_BRANCH }}" \
+            --path "$WORKSPACE_DIR"
+
+          echo "workspace=$WORKSPACE_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Clone Device Tree
+        working-directory: ${{ steps.workspace.outputs.workspace }}
+        run: |
+          DEVICE_PATH="${{ github.event.inputs.DEVICE_PATH }}"
+          mkdir -p "$(dirname "$DEVICE_PATH")"
+          git clone \
+            -b "${{ github.event.inputs.DEVICE_TREE_BRANCH }}" \
+            "${{ github.event.inputs.DEVICE_TREE_URL }}" \
+            "$DEVICE_PATH"
+
+      - name: Set Swap Space
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 12
+
+      - name: Build OrangeFox
+        working-directory: ${{ steps.workspace.outputs.workspace }}
+        run: |
+          source build/envsetup.sh
+
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export FOX_AB_DEVICE=1
+          export OF_USE_MAGISKBOOT=1
+          export OF_USE_MAGISKBOOT_FOR_ALL_PATCHES=1
+          export FOX_USE_BASH_SHELL=0
+          export FOX_USE_NANO_EDITOR=0
+
+          lunch "${{ github.event.inputs.MAKEFILE_NAME }}-eng"
+          mka "${{ github.event.inputs.BUILD_TARGET }}image"
+
+          echo "Build Finished Successfully"
+
+      - name: Upload Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.run_id }}
+          name: "OrangeFox Recovery for TECNO KG5 (Run ${{ github.run_id }})"
+          body: |
+            Device: TECNO KG5
+            OrangeFox Branch: ${{ github.event.inputs.FOX_BRANCH }}
+            Build Target: ${{ github.event.inputs.BUILD_TARGET }}.img
+          files: |
+            workspace/out/target/product/${{ github.event.inputs.DEVICE_NAME }}/*.img
+            workspace/out/target/product/${{ github.event.inputs.DEVICE_NAME }}/*.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

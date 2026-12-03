@@ -11,7 +11,7 @@ on:
       DEVICE_TREE_URL:
         description: "Device Tree URL"
         required: true
-        default: "https://github.com/AradhayPlayChannel/twrp_tenma_v2_6761"
+        default: "https://github.com/AradhayPlayChannel/Testrecovery-"
 
       DEVICE_TREE_BRANCH:
         description: "Device Tree Branch"
@@ -137,6 +137,8 @@ jobs:
             --path "$WORKSPACE_DIR"
 
           test -f "$WORKSPACE_DIR/build/envsetup.sh"
+          rm -rf "$WORKSPACE_DIR/.repo"
+          df -h
           echo "workspace=$WORKSPACE_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Clone Device Tree
@@ -180,7 +182,7 @@ jobs:
 
           lunch "${{ github.event.inputs.MAKEFILE_NAME }}-eng"
           set -e
-          mka "${{ github.event.inputs.BUILD_TARGET }}image"
+          make "${{ github.event.inputs.BUILD_TARGET }}image" -j2
 
           echo "Build Finished Successfully"
 
